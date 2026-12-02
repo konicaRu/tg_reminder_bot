@@ -39,7 +39,7 @@ export type Session = { state: string; payload: Record<string, unknown> };
 // Если у пользователя ещё нет строки в settings, пользуемся этими значениями.
 export const DEFAULT_SETTINGS: Settings = {
   timezone: "Europe/Moscow",
-  default_time: "09:00",
+  default_time: "10:00",
 };
 
 // Если запрос не удался, выбрасываем понятную ошибку: вызывающий код решит, что делать.

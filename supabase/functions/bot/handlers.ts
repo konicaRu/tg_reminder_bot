@@ -150,7 +150,7 @@ export function parseAllowedIds(raw: string | undefined): number[] {
   return [...new Set(ids)]; // дубли убираем
 }
 
-// «Завтра» для snooze: завтрашний день в поясе пользователя, время по умолчанию («09:00»).
+// «Завтра» для snooze: завтрашний день в поясе пользователя, время по умолчанию («10:00»).
 function tomorrowAtDefaultTime(now: Date, s: Settings): Date {
   const today = localParts(now, s.timezone);
   const t = addDays({ y: today.y, m: today.m, d: today.d }, 1);

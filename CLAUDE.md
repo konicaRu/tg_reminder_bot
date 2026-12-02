@@ -50,7 +50,7 @@ pg_cron (каждую минуту) ──► Edge Function `tick` → отпр�
 - `last_message_id` bigint null — id сообщения с напоминанием (для кнопок snooze)
 - `created_at`, `updated_at` timestamptz
 
-**settings**: `chat_id` pk, `timezone` text default `'Europe/Moscow'`, `default_time` time default `'09:00'`
+**settings**: `chat_id` pk, `timezone` text default `'Europe/Moscow'`, `default_time` time default `'10:00'`
 
 **sessions** (состояние диалога): `chat_id` pk, `state` text, `payload` jsonb, `updated_at`
 
@@ -70,7 +70,7 @@ pg_cron (каждую минуту) ──► Edge Function `tick` → отпр�
    `{ "text": "...", "remind_at": "ISO с поясом", "rrule": "... или null", "confidence": 0..1 }`.
    Ответ валидировать; при ошибке — вежливо попросить уточнить.
 3. Соглашения:
-   - время не указано → `default_time` (09:00);
+   - время не указано → `default_time` (10:00);
    - «в 5» → ближайшее будущее 05:00 или 17:00;
    - время уже прошло → предложить завтра;
    - **ничего не сохраняется без карточки подтверждения**: «Напомню 29.10 в 11:00: встреча» [✅ OK] [🕐 Другое время] [📅 Календарь].
