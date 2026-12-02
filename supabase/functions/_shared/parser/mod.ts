@@ -186,6 +186,13 @@ const TIME_HOUR_RE = new RegExp(
   `${NB}(?:в|к)\\s+(\\d{1,2})(?!\\d)(?![.:]\\d)(?:\\s*(${PERIOD})${NA})?`,
   "iu",
 );
+// Время словами, как его выдаёт распознавание голоса: «в 10 часов 15 минут», «в 3 часа дня»,
+// «10 часов». Слово «час(а/ов)» обязательно, иначе это не время.
+const TIME_WORDS_RE = new RegExp(
+  `(?:${NB}(?:в|к)\\s+)?${NB}(\\d{1,2})\\s*час(?:а|ов)?${NA}` +
+    `(?:\\s*(\\d{1,2})\\s*мин(?:ут[аы]?|уту)?${NA})?(?:\\s*(${PERIOD})${NA})?`,
+  "iu",
+);
 
 // --- Основная функция -------------------------------------------------------
 export function parseReminder(input: string, opts: ParseOptions): ParseResult {
@@ -209,7 +216,50 @@ export function parseReminder(input: string, opts: ParseOptions): ParseResult {
   // Текст напоминания: «напомни» где бы оно ни стояло убираем, лишние пробелы и знаки по краям тоже.
   const cleanText = () =>
     s.replace(FILLER_ANYWHERE_RE, " ").replace(/\s+/g, " ")
-      .replace(/^[\s,.:;–—-]+|[\s,;:–—-]+$/gu, "").trim();
+      // после вырезания даты/времени остаются пустые запятые: «, ,» → «,»
+      .replace(/\s+,/g, ",").replace(/,(?:\s*,)+/g, ",")
+      // по краям убираем знаки, в том числе точку в конце (её ставит распознавание голоса)
+      .replace(/^[\s,.:;–—-]+|[\s,.;:–—-]+$/gu, "").trim();
+
+  // Ищет время в одном из видов («10 часов 15 минут», «11:30», «в 11») и вырезает его.
+  // Возвращает час, минуты и слово «утра/вечера…»; если похожее на время число
+  // невозможное («в 99»), строку не трогает и возвращает null.
+  type FoundTime = { h: number; mi: number; period: string | null };
+  const takeOneTime = (): FoundTime | null => {
+    const backup = s;
+    let found: FoundTime | null = null;
+    let m: RegExpExecArray | null = take(TIME_WORDS_RE);
+    // Голое «2 часа» без «в», минут и «утра/вечера» — скорее длительность
+    // («тренировка 2 часа»), а не время: оставляем в тексте.
+    if (m && !/^[вк]\s/iu.test(m[0]) && !m[2] && !m[3]) {
+      s = backup;
+      m = null;
+    }
+    if (m || (m = take(TIME_COLON_RE))) {
+      // У обоих выражений группы одинаковые: час, минуты (могут отсутствовать), период.
+      found = { h: +m[1], mi: m[2] ? +m[2] : 0, period: m[3] ?? null };
+    } else if ((m = take(TIME_HOUR_RE))) {
+      found = { h: +m[1], mi: 0, period: m[2] ?? null };
+    }
+    if (found && (found.h > 23 || found.mi > 59)) found = null;
+    if (!found) s = backup;
+    return found ? { ...found, period: found.period?.toLowerCase() ?? null } : null;
+  };
+  const takeTime = (): FoundTime | null => {
+    const first = takeOneTime();
+    if (!first) return null;
+    // Голосом время часто повторяют: «в 10 часов 15 минут, в пятницу, 10 часов 15 минут».
+    // Такие же повторы того же времени тоже вырезаем, чтобы они не попали в текст.
+    for (;;) {
+      const backup = s;
+      const again = takeOneTime();
+      if (!again || again.h !== first.h || again.mi !== first.mi) {
+        s = backup;
+        break;
+      }
+    }
+    return first;
+  };
 
   const local = localParts(now, tz);
   const today: LocalDate = { y: local.y, m: local.m, d: local.d };
@@ -220,15 +270,11 @@ export function parseReminder(input: string, opts: ParseOptions): ParseResult {
     // как написан (без угадывания «5 или 17»): карточка подтверждения покажет результат.
     let hour: number;
     let minute: number;
-    const backup = s;
-    const t = take(TIME_COLON_RE) ?? take(TIME_HOUR_RE);
-    const hasMinutes = t !== null && t[2] !== undefined && /^\d/.test(t[2]);
-    const h = t ? +t[1] : NaN;
-    const mi = t ? (hasMinutes ? +t[2] : 0) : 0;
-    if (t && h <= 23 && mi <= 59) {
-      hour = h;
-      minute = mi;
-      const period = (hasMinutes ? t[3] : t[2])?.toLowerCase();
+    const t = takeTime();
+    if (t) {
+      hour = t.h;
+      minute = t.mi;
+      const period = t.period;
       if (period) {
         if (/^утр/.test(period)) {
           if (hour === 12) hour = 0;
@@ -240,7 +286,6 @@ export function parseReminder(input: string, opts: ParseOptions): ParseResult {
         }
       }
     } else {
-      s = backup; // не похоже на время — оставляем в тексте
       const [dh, dmi] = (repeat.defaultTime ?? opts.defaultTime).split(":")
         .map(Number);
       hour = dh;
@@ -346,20 +391,12 @@ export function parseReminder(input: string, opts: ParseOptions): ParseResult {
   let hour: number | null = null;
   let minute = 0;
   let period: string | null = null;
-  const backup = s;
-  const t = take(TIME_COLON_RE) ?? take(TIME_HOUR_RE);
+  // «в 99» и подобное takeTime не считает временем и оставляет в тексте.
+  const t = takeTime();
   if (t) {
-    // Группы: у «11:30» это час, минуты, период; у «в 11» — час и период (минут нет).
-    const hasMinutes = t[2] !== undefined && /^\d/.test(t[2]);
-    const h = +t[1];
-    const mi = hasMinutes ? +t[2] : 0;
-    if (h > 23 || mi > 59) {
-      s = backup; // не похоже на время (например, «в 99») — оставляем в тексте
-    } else {
-      hour = h;
-      minute = mi;
-      period = (hasMinutes ? t[3] : t[2])?.toLowerCase() ?? null;
-    }
+    hour = t.h;
+    minute = t.mi;
+    period = t.period;
   }
 
   if (!day && hour === null) return { ok: false, reason: "no_date" };
