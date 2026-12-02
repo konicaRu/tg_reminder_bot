@@ -72,6 +72,8 @@
 
 ## 🧩 Как это устроено
 
+Подробно (модули, путь напоминания, данные, деплой) — в [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ```
                     ┌──────────────────────────┐
  Telegram ─webhook─►│ Edge Function `bot`      │──► Postgres
@@ -122,16 +124,23 @@ supabase/
     bot/                # webhook: handlers.ts (логика диалога), index.ts (grammY, whitelist, секрет)
     tick/               # logic.ts + index.ts: отправка наступивших напоминаний
     set-webhook/        # одноразовая функция: регистрирует webhook у Telegram с сервера
+    gemini-check/       # временная: проверить доступность Gemini с сервера
     _shared/
       parser/           # mod.ts (разбор дат на правилах), tz.ts (пояса), tests/
-      groq.ts           # запасной разбор фраз через Groq LLM
+      groq.ts           # Groq: запасной разбор фраз (LLM) и голос → текст (Whisper)
+      gemini.ts         # Gemini: запасная нейросеть, если Groq недоступен
+      llm.ts            # цепочка Groq → Gemini
+      llm_common.ts     # общая инструкция для нейросети и проверка её ответа
+      repeat.ts         # повторы по расписанию (RRULE)
       telegram.ts       # карточка, список, кнопки, формат дат
       telegram_api.ts   # вызовы Bot API (с очисткой токена из ошибок)
       db.ts             # все запросы к базе
       tests/            # тесты общего кода (+ интеграционные тесты БД)
   migrations/           # SQL-миграции: таблицы и расписание pg_cron
 miniapp/                # фаза 5 (пока нет)
+ARCHITECTURE.md         # как устроен бот
 CLAUDE.md               # правила работы для Claude Code
+MEMORY.md               # контекст: статус, решения, журнал сессий
 PLAN.md                 # чек-лист по фазам
 ```
 
